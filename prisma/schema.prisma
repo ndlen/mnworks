@@ -1,0 +1,140 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  ADMIN
+  USER
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+}
+
+model User {
+  id           String   @id @default(uuid())
+  fullName     String   @map("full_name")
+  email        String?  @unique
+  passwordHash String   @map("password_hash")
+  role         UserRole
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  adminPin       AdminPin?
+  createdSchedules Schedule[] @relation("ScheduleCreator")
+  participatingSchedules ScheduleParticipant[]
+  userDevices    UserDevice[]
+  auditLogs      AuditLog[]
+
+  @@map("users")
+}
+
+model AdminPin {
+  adminId        String    @id @map("admin_id")
+  pinHash        String    @map("pin_hash")
+  failedAttempts Int       @default(0) @map("failed_attempts")
+  lockedUntil    DateTime? @map("locked_until")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  admin User @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@map("admin_pins")
+}
+
+model Otp {
+  id        String   @id @default(uuid())
+  email     String
+  otpCode   String   @map("otp_code")
+  expiredAt DateTime @map("expired_at")
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("otps")
+}
+
+model Schedule {
+  id              String   @id @default(uuid())
+  title           String
+  content         String?
+  startTime       DateTime @map("start_time")
+  durationMinutes Int      @map("duration_minutes")
+  createdById     String   @map("created_by")
+  isPersonal      Boolean  @default(false) @map("is_personal")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  createdBy     User                     @relation("ScheduleCreator", fields: [createdById], references: [id])
+  participants  ScheduleParticipant[]
+  notifications ScheduleNotification[]
+
+  @@map("schedules")
+}
+
+model ScheduleParticipant {
+  scheduleId String @map("schedule_id")
+  userId     String @map("user_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  // Relations
+  schedule Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([scheduleId, userId])
+  @@map("schedule_participants")
+}
+
+model ScheduleNotification {
+  id            String  @id @default(uuid())
+  scheduleId    String  @map("schedule_id")
+  minutesBefore Int     @map("minutes_before")
+  notified      Boolean @default(false)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  // Relations
+  schedule Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@map("schedule_notifications")
+}
+
+model UserDevice {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  fcmToken  String   @unique @map("fcm_token")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_devices")
+}
+
+model AuditLog {
+  id           String      @id @default(uuid())
+  action       AuditAction
+  entity       String
+  entityId     String      @map("entity_id")
+  oldValue     Json?       @map("old_value")
+  newValue     Json?       @map("new_value")
+  performedBy  String      @map("performed_by")
+  createdAt    DateTime    @default(now()) @map("created_at")
+
+  // Relations
+  performer User @relation(fields: [performedBy], references: [id])
+
+  @@map("audit_logs")
+}
